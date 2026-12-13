@@ -2,13 +2,20 @@
 
 from __future__ import annotations
 
-from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation, localcontext
 
 CENT = Decimal("0.01")
 
 # Upper bound for any user-supplied number (qty, price, tax %, discount).
 # Values at or above this are "absurdly large" and rejected before any math.
 MAX_MAGNITUDE = Decimal(1000000000000)  # 1e12
+
+
+def quantize_money(value: Decimal) -> Decimal:
+    """Quantize to 2dp half-up, sizing precision to the value."""
+    with localcontext() as ctx:
+        ctx.prec = max(28, value.adjusted() + 10)
+        return value.quantize(CENT, rounding=ROUND_HALF_UP)
 
 
 def parse_quantity(raw: str) -> Decimal:
@@ -38,17 +45,20 @@ def parse_unit_price(raw: str) -> Decimal:
         raise ValueError(f"invalid unit price {raw!r}: must not be negative")
     if price >= MAX_MAGNITUDE:
         raise ValueError(f"invalid unit price {raw!r}: too large")
-    return price.quantize(CENT, rounding=ROUND_HALF_UP)
+    return quantize_money(price)
 
 
 def line_total(qty: Decimal, unit_price: Decimal) -> Decimal:
     """Exact line total, quantized to 2dp with half-up rounding."""
-    return (qty * unit_price).quantize(CENT, rounding=ROUND_HALF_UP)
+    with localcontext() as ctx:
+        ctx.prec = max(28, len(qty.as_tuple().digits)
+                       + len(unit_price.as_tuple().digits) + 10)
+        return quantize_money(qty * unit_price)
 
 
 def fmt_money(value: Decimal) -> str:
     """Format a Decimal as a 2dp money string."""
-    return format(value.quantize(CENT, rounding=ROUND_HALF_UP), ".2f")
+    return format(quantize_money(value), ".2f")
 
 
 def parse_tax_pct(raw: str) -> Decimal:
@@ -63,7 +73,7 @@ def parse_tax_pct(raw: str) -> Decimal:
         raise ValueError(f"invalid tax percent {raw!r}: must not be negative")
     if pct >= MAX_MAGNITUDE:
         raise ValueError(f"invalid tax percent {raw!r}: too large")
-    return pct.quantize(CENT, rounding=ROUND_HALF_UP)
+    return quantize_money(pct)
 
 
 def parse_discount(raw: str) -> Decimal:
@@ -78,16 +88,17 @@ def parse_discount(raw: str) -> Decimal:
         raise ValueError(f"invalid discount {raw!r}: must not be negative")
     if amount >= MAX_MAGNITUDE:
         raise ValueError(f"invalid discount {raw!r}: too large")
-    return amount.quantize(CENT, rounding=ROUND_HALF_UP)
+    return quantize_money(amount)
 
 
 def compute_totals(
     subtotal: Decimal, discount: Decimal, tax_pct: Decimal
 ) -> tuple[Decimal, Decimal, Decimal]:
     """Return (taxable, tax_amount, total), quantizing each step to 2dp half-up."""
-    taxable = (subtotal - discount).quantize(CENT, rounding=ROUND_HALF_UP)
-    tax_amount = (taxable * tax_pct / Decimal(100)).quantize(
-        CENT, rounding=ROUND_HALF_UP
-    )
-    total = (taxable + tax_amount).quantize(CENT, rounding=ROUND_HALF_UP)
+    with localcontext() as ctx:
+        ctx.prec = max(28, len(subtotal.as_tuple().digits)
+                       + len(tax_pct.as_tuple().digits) + 10)
+        taxable = quantize_money(subtotal - discount)
+        tax_amount = quantize_money(taxable * tax_pct / Decimal(100))
+        total = quantize_money(taxable + tax_amount)
     return taxable, tax_amount, total
