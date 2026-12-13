@@ -6,20 +6,20 @@ import argparse
 import csv
 import sys
 from datetime import UTC, datetime
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import Decimal
 from pathlib import Path
 
 from factor import __version__, db
 from factor.dates import to_jalali
 from factor.db import NewItem
 from factor.money import (
-    CENT,
     fmt_money,
     line_total,
     parse_discount,
     parse_quantity,
     parse_tax_pct,
     parse_unit_price,
+    quantize_money,
 )
 from factor.pdfout import render_invoice_pdf
 from factor.render import render_invoice_html
@@ -281,7 +281,7 @@ def cmd_stats() -> int:
     count = len(invoices)
     average = Decimal("0.00")
     if count:
-        average = (total / count).quantize(CENT, rounding=ROUND_HALF_UP)
+        average = quantize_money(total / count)
     print(f"Invoices: {count}")
     print(f"Subtotal: {fmt_money(subtotal)}")
     print(f"Discount: {fmt_money(discount)}")

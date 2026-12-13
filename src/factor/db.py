@@ -6,10 +6,10 @@ import os
 import sqlite3
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import Decimal
 from pathlib import Path
 
-from factor.money import CENT, compute_totals
+from factor.money import compute_totals, quantize_money
 
 
 class DuplicateCustomerError(Exception):
@@ -222,8 +222,8 @@ def create_invoice(
 ) -> Invoice:
     """Insert one invoice atomically; assign MAX(number)+1 so numbers are
     sequential, monotonic, and never reused. Caller must validate first."""
-    tax_pct = tax_pct.quantize(CENT, rounding=ROUND_HALF_UP)
-    discount = discount.quantize(CENT, rounding=ROUND_HALF_UP)
+    tax_pct = quantize_money(tax_pct)
+    discount = quantize_money(discount)
     created_at = datetime.now(UTC).isoformat(timespec="seconds")
     with connect() as conn:
         row = conn.execute("SELECT COALESCE(MAX(number), 0) FROM invoices").fetchone()
